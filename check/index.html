@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="icon" href="data:,">
+<title>걷는 미궁 · 기기 점검</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0b0c0e;color:#e4e1d9;font:18px/1.6 system-ui,-apple-system,"Noto Sans KR",sans-serif;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+main{max-width:520px;margin:0 auto;padding:28px 20px 48px;min-height:100dvh;display:flex;flex-direction:column}
+.step{color:#8d8a83;font-size:14px;letter-spacing:.08em;margin:0 0 6px;min-height:1.4em}
+h1{font-size:26px;line-height:1.3;margin:0 0 14px;font-weight:700;text-wrap:balance}
+.body p{margin:0 0 12px}
+.dim{color:#a09c93;font-size:15px}
+.big{font-size:34px;font-weight:700;margin:8px 0;font-variant-numeric:tabular-nums}
+.btns{margin-top:auto;padding-top:20px;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{appearance:none;border:1px solid #3a3b40;background:#16171b;color:#e4e1d9;font:inherit;font-weight:600;min-height:60px;border-radius:12px;padding:10px 16px;touch-action:manipulation}
+button.pri{background:#d8d2c2;color:#111;border-color:#d8d2c2}
+button.sub{min-height:48px;font-weight:500;color:#a09c93;border-color:#26272c;background:transparent}
+button:active{filter:brightness(1.2)}
+button:focus-visible{outline:2px solid #9ec1ff;outline-offset:2px}
+.needle{width:170px;height:170px;margin:10px auto;display:block}
+video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9;object-fit:cover}
+textarea{width:100%;height:132px;background:#111216;color:#bdb9af;border:1px solid #34353a;border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,monospace;word-break:break-all}
+ul.res{list-style:none;padding:0;margin:0 0 14px}
+ul.res li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #1e1f24;font-size:16px}
+ul.res b{width:1.3em;flex:none}
+.ok{color:#8fd19e}.mid{color:#e2c275}.bad{color:#ef8f8f}
+label.chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:#a09c93;margin-top:6px}
+label.chk input{width:22px;height:22px;flex:none;margin-top:2px}
+.cnt{display:flex;align-items:center;justify-content:center;gap:18px;margin:10px 0}
+.cnt button{min-width:64px}
+</style>
+</head>
+<body>
+<main id="app"><p class="step"></p><h1>기기 점검</h1><div class="body"><p>불러오는 중입니다.</p></div></main>
+<script>
+'use strict';
+const R={v:1,t0:Date.now(),env:{},err:[]};
+const app=document.getElementById('app');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const TOTAL=8;let stepNo=0;
+const el=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const med=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y);return s[s.length>>1];};
+function note(where,e){R.err.push((where+':'+String((e&&e.name)||e).slice(0,40)+':'+String((e&&e.message)||'').slice(0,70)));}
+function live(title,body){
+  app.innerHTML='<p class="step">'+(stepNo?stepNo+' / '+TOTAL:'')+'</p><h1>'+title+'</h1><div class="body">'+body+'</div><div class="btns" id="btns"></div>';
+  scrollTo(0,0);
+}
+function ask(buttons){
+  return new Promise(res=>{
+    const box=el('btns');box.innerHTML='';
+    for(const [label,val,cls] of buttons){
+      const b=document.createElement('button');b.type='button';b.textContent=label;if(cls)b.className=cls;
+      b.addEventListener('click',()=>res(val),{once:true});box.appendChild(b);
+    }
+  });
+}
+const page=(title,body,buttons)=>{live(title,body);return ask(buttons);};
+
+/* ---------- 환경 ---------- */
+function koVoices(){return new Promise(res=>{
+  if(!('speechSynthesis' in window))return res(null);
+  const pick=()=>speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang)).map(v=>v.name.slice(0,28)+(v.localService?'':'*')).slice(0,8);
+  const v=pick();if(v.length)return res(v);
+  let done=false;const fin=()=>{if(!done){done=true;res(pick());}};
+  speechSynthesis.addEventListener('voiceschanged',fin,{once:true});setTimeout(fin,1200);
+});}
+async function envInfo(){
+  const n=navigator,e=R.env;
+  e.ua=n.userAgent;e.lang=n.language;
+  try{e.tz=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch(x){}
+  e.scr=[window.screen.width,window.screen.height,window.devicePixelRatio];
+  e.mem=n.deviceMemory||0;e.cpu=n.hardwareConcurrency||0;
+  e.standalone=matchMedia('(display-mode: standalone)').matches?1:0;
+  e.api={geo:+('geolocation' in n),doa:+('ondeviceorientationabsolute' in window),dm:+('DeviceMotionEvent' in window),wl:+('wakeLock' in n),vib:+('vibrate' in n),sw:+('serviceWorker' in n),md:+!!(n.mediaDevices&&n.mediaDevices.getUserMedia),xr:+('xr' in n),cs:+('CompressionStream' in window),aos:+('AbsoluteOrientationSensor' in window),ms:+('mediaSession' in n),rp:+(typeof(window.DeviceOrientationEvent&&window.DeviceOrientationEvent.requestPermission)==='function'),fs:+!!document.documentElement.requestFullscreen};
+  try{if(n.xr)e.ar=await Promise.race([n.xr.isSessionSupported('immersive-ar'),sleep(1500).then(()=>null)]);}catch(x){e.ar='err';}
+  try{if(n.getBattery){const b=await Promise.race([n.getBattery(),sleep(1500).then(()=>null)]);if(b)e.bat=[Math.round(b.level*100),b.charging?1:0];}}catch(x){}
+  try{if(n.storage&&n.storage.estimate){const s=await n.storage.estimate();e.quotaMB=Math.round((s.quota||0)/1048576);e.persisted=+(await n.storage.persisted());}}catch(x){}
+  try{const c=n.connection;if(c)e.net=[c.effectiveType,c.downlink,c.saveData?1:0];}catch(x){}
+  e.perm={};
+  for(const k of ['geolocation','camera','accelerometer','gyroscope','magnetometer']){
+    try{e.perm[k]=(await n.permissions.query({name:k})).state;}catch(x){e.perm[k]='n/a';}
+  }
+  try{e.voices=await koVoices();}catch(x){}
+}
+
+/* ---------- 화면 켜 두기 ---------- */
+let wl=null;
+async function wake(){
+  try{if('wakeLock' in navigator){wl=await navigator.wakeLock.request('screen');R.wl=(R.wl||0)+1;wl.addEventListener('release',()=>{R.wlRel=(R.wlRel||0)+1;});return true;}}
+  catch(e){note('wl',e);}
+  return false;
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake();});
+
+/* ---------- 소리 ---------- */
+let AC=null,master=null,NB=null;
+async function initAudio(){
+  const C=window.AudioContext||window.webkitAudioContext;
+  AC=new C({latencyHint:'interactive'});
+  master=AC.createGain();master.gain.value=0.6;master.connect(AC.destination);
+  const n=Math.floor(AC.sampleRate*0.2);NB=AC.createBuffer(1,n,AC.sampleRate);
+  const d=NB.getChannelData(0);let b0=0,b1=0,b2=0;
+  for(let i=0;i<n;i++){const w=Math.random()*2-1;b0=0.99765*b0+w*0.0990460;b1=0.96300*b1+w*0.2965164;b2=0.57000*b2+w*1.0526913;d[i]=(b0+b1+b2+w*0.1848)*0.11;}
+  const f=Math.floor(AC.sampleRate*0.012);for(let i=0;i<f;i++){d[i]*=i/f;d[n-1-i]*=i/f;}
+  await AC.resume();
+  R.audio={sr:AC.sampleRate,bl:+(AC.baseLatency||0).toFixed(4),ol:+(AC.outputLatency||0).toFixed(4),st:AC.state};
+}
+function tone(at,freq,dur,node,vol){
+  const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=freq;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+0.012);g.gain.setValueAtTime(vol,at+dur-0.03);g.gain.linearRampToValueAtTime(0,at+dur);
+  o.connect(g);g.connect(node);o.start(at);o.stop(at+dur+0.03);
+}
+function burst(at,node){const s=AC.createBufferSource();s.buffer=NB;s.connect(node);s.start(at);}
+function mkPanner(){
+  const p=AC.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=1;p.rolloffFactor=0;p.connect(master);return p;
+}
+function setPos(p,ang,at){const r=1.6;p.positionX.setValueAtTime(r*Math.sin(ang),at);p.positionY.setValueAtTime(0,at);p.positionZ.setValueAtTime(-r*Math.cos(ang),at);}
+
+async function stepLR(){
+  stepNo=1;R.lr={rep:0};
+  const play=()=>{const t=AC.currentTime+0.25;
+    const a=AC.createStereoPanner();a.pan.value=-1;a.connect(master);tone(t,440,0.45,a,0.35);
+    const b=AC.createStereoPanner();b.pan.value=1;b.connect(master);tone(t+0.9,660,0.45,b,0.35);};
+  for(;;){
+    play();
+    const a=await page('소리가 나는 쪽','<p>낮은 소리가 한 번, 높은 소리가 한 번 납니다. 어느 쪽 귀에서 어떤 순서로 들렸는지 골라 주세요.</p><p class="dim">소리가 작으면 음량을 올려 주세요.</p>',
+      [['왼쪽 다음 오른쪽','lr','pri'],['오른쪽 다음 왼쪽','rl'],['양쪽에서 똑같이 들림','c'],['안 들림','none'],['다시 듣기','rep','sub']]);
+    if(a==='rep'){R.lr.rep++;continue;}
+    R.lr.a=a;return;
+  }
+}
+async function stepHRTF(){
+  stepNo=2;R.hrtf={rep:0};
+  const orbit=()=>{const p=mkPanner();const t0=AC.currentTime+0.3;const N=40;
+    for(let k=0;k<N;k++){const t=t0+k*0.25;setPos(p,2*Math.PI*(k/20),t);burst(t,p);}return N*0.25+0.4;};
+  for(;;){
+    const dur=orbit();
+    live('머리 둘레를 도는 소리','<p>잡음이 앞에서 시작해 오른쪽, 뒤, 왼쪽 순서로 머리 둘레를 두 바퀴 돕니다. 눈을 감고 들어 보세요.</p><p class="dim" id="hw">재생 중입니다.</p>');
+    await sleep(dur*1000);el('hw').textContent='어떻게 들렸나요?';
+    const a=await ask([['머리 둘레를 돌았다','yes','pri'],['좌우로만 오갔다','lr'],['잘 모르겠다','unsure'],['다시 듣기','rep','sub']]);
+    if(a==='rep'){R.hrtf.rep++;continue;}
+    R.hrtf.orbit=a;break;
+  }
+  const seq=['F','B','B','F'].sort(()=>Math.random()-0.5);let got='';
+  for(let i=0;i<seq.length;i++){
+    const play=()=>{const p=mkPanner();const t=AC.currentTime+0.3;setPos(p,seq[i]==='F'?0:Math.PI,t-0.05);for(let k=0;k<3;k++)burst(t+k*0.3,p);};
+    for(;;){
+      play();
+      const a=await page('앞인가 뒤인가 ('+(i+1)+'/4)','<p>잡음이 세 번 납니다. 앞에서 났는지 뒤에서 났는지 골라 주세요. 헷갈리면 느낌대로 고르면 됩니다.</p>',
+        [['앞','F','pri'],['뒤','B','pri'],['다시 듣기','rep','sub']]);
+      if(a==='rep'){R.hrtf.rep++;continue;}
+      got+=a;break;
+    }
+  }
+  R.hrtf.seq=seq.join('');R.hrtf.ans=got;
+}
+async function stepVib(){
+  stepNo=3;R.vib={};
+  for(;;){
+    let ok=null;try{ok=navigator.vibrate?navigator.vibrate([150,130,150,130,550]):null;}catch(e){note('vib',e);}
+    R.vib.ret=ok===null?-1:+ok;
+    const a=await page('진동','<p>진동을 짧게 두 번, 길게 한 번 보냈습니다. 폰을 손에 쥐고 있었다면 느껴졌는지 골라 주세요.</p><p class="dim">무음 모드에서도 진동은 켜져 있어야 합니다.</p>',
+      [['분명히 느껴졌다','yes','pri'],['약하게 느껴졌다','weak'],['안 느껴졌다','none'],['다시 보내기','rep','sub']]);
+    if(a==='rep')continue;
+    R.vib.a=a;return;
+  }
+}
+
+/* ---------- 위치 ---------- */
+async function stepGeo(){
+  stepNo=4;const r=R.geo={};
+  if(!navigator.geolocation){r.err='noapi';return;}
+  live('위치','<p>위치 권한을 묻는 창이 뜨면 허용해 주세요. 25초 동안 위치 신호를 잽니다. 실내에서는 오차가 크게 나오는 것이 정상이고, 창가에 서면 더 잘 잡힙니다.</p><p class="big" id="g1">기다리는 중</p><p class="dim" id="g2"></p><label class="chk"><input type="checkbox" id="gshare" checked><span>대략적인 위치(약 100 m 단위)를 결과 코드에 넣습니다. 집에서 목적지까지의 거리를 맞추는 데만 씁니다. 원하지 않으면 체크를 풀어 주세요.</span></label>');
+  const fx=[];let errc=0;
+  const id=navigator.geolocation.watchPosition(p=>{
+    const c=p.coords;fx.push({t:Date.now(),a:c.accuracy,h:c.heading,s:c.speed,la:c.latitude,lo:c.longitude,aa:c.altitudeAccuracy});
+    const g=el('g1');if(g)g.textContent='오차 약 '+Math.round(c.accuracy)+' m';
+  },e=>{errc=e.code;const g=el('g2');if(g)g.textContent=e.code===1?'위치 권한이 거부되었습니다.':'아직 신호를 못 잡았습니다.';},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  let skip=false;const t0=Date.now();
+  sleep(8000).then(()=>{if(el('gshare'))ask([['다음으로','n','sub']]).then(()=>{skip=true;});});
+  while(Date.now()-t0<25000&&!skip&&errc!==1){const g=el('g2');if(g&&!errc)g.textContent='남은 시간 '+Math.ceil((25000-(Date.now()-t0))/1000)+'초 · 받은 신호 '+fx.length+'개';await sleep(400);}
+  navigator.geolocation.clearWatch(id);
+  const share=el('gshare')?el('gshare').checked:false;
+  r.n=fx.length;r.err=errc;
+  if(fx.length){
+    const acc=fx.map(f=>f.a);r.amin=Math.round(Math.min(...acc));r.amed=Math.round(med(acc));r.alast=Math.round(acc[acc.length-1]);
+    const dt=[];for(let i=1;i<fx.length;i++)dt.push(fx[i].t-fx[i-1].t);r.dt=med(dt);
+    r.first=fx[0].t-t0;r.hd=+fx.some(f=>f.h!=null&&!isNaN(f.h));r.sp=+fx.some(f=>f.s!=null);r.alt=+fx.some(f=>f.aa!=null);
+    if(share){const b=fx.reduce((m,f)=>f.a<m.a?f:m,fx[0]);r.ll=[+b.la.toFixed(3),+b.lo.toFixed(3)];}
+  }
+}
+
+/* ---------- 방위 ---------- */
+function heading(e){
+  if(e.alpha==null)return null;
+  const d=Math.PI/180,x=(e.beta||0)*d,y=(e.gamma||0)*d,z=e.alpha*d;
+  const cX=Math.cos(x),cY=Math.cos(y),cZ=Math.cos(z),sX=Math.sin(x),sY=Math.sin(y),sZ=Math.sin(z);
+  const bE=-cZ*sY-sZ*sX*cY,bN=-sZ*sY+cZ*sX*cY,bU=-cX*cY;   // 뒷면 카메라가 보는 방향
+  const tE=-cX*sZ,tN=cZ*cX;                                 // 폰 윗변이 가리키는 방향
+  const flat=Math.abs(bU)>0.8;
+  let h=Math.atan2(flat?tE:bE,flat?tN:bN)/d;if(h<0)h+=360;
+  return {h,flat,pitch:Math.asin(clamp(bU,-1,1))/d};
+}
+async function stepCompass(){
+  stepNo=5;const r=R.cmp={};
+  live('방위','<p>폰을 얼굴 앞에 세워 들고 제자리에서 천천히 한 바퀴 돌아 주세요. 화살표는 북쪽을 가리킵니다. 도는 동안 화살표가 방 안의 같은 쪽을 계속 가리키는지 봐 주세요.</p><svg class="needle" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="54" fill="none" stroke="#2c2d33" stroke-width="2"/><g id="ndl"><path d="M0-46 L12 8 L0 0 L-12 8Z" fill="#d8d2c2"/><path d="M0 46 L9 6 L0 0 L-9 6Z" fill="#3a3b40"/></g></svg><p class="big" id="c1">—</p><p class="dim" id="c2">철제 책상이나 노트북 옆에서는 틀어질 수 있습니다.</p>');
+  let n=0,abs=0,evt='deviceorientationabsolute',last=0,t0=performance.now();const smp=[],bins=new Set(),betas=[];
+  const h=e=>{
+    const o=heading(e);if(!o)return;n++;if(e.absolute)abs++;
+    const now=performance.now();
+    if(now-last>200){last=now;smp.push(o.h);bins.add(Math.floor(o.h/10));betas.push(e.beta||0);
+      const g=el('ndl');if(g)g.setAttribute('transform','rotate('+(-o.h).toFixed(1)+')');
+      const c=el('c1');if(c)c.textContent=Math.round(o.h)+'°'+(o.flat?' (눕힘)':'');}
+  };
+  window.addEventListener('deviceorientationabsolute',h);
+  await sleep(1500);
+  if(n===0){window.removeEventListener('deviceorientationabsolute',h);evt='deviceorientation';window.addEventListener('deviceorientation',h);t0=performance.now();}
+  const a=await ask([['계속 같은 쪽을 가리켰다','yes','pri'],['흔들리거나 튀었다','jump'],['화살표가 움직이지 않았다','dead']]);
+  window.removeEventListener(evt,h);
+  const sec=(performance.now()-t0)/1000;const df=[];
+  for(let i=1;i<smp.length;i++){let x=Math.abs(smp[i]-smp[i-1]);if(x>180)x=360-x;df.push(x);}
+  r.evt=evt==='deviceorientation'?'rel':'abs';r.n=n;r.absf=abs;r.hz=+(n/Math.max(1,sec)).toFixed(1);r.cov=bins.size;r.jmed=df.length?+med(df).toFixed(1):null;r.jmax=df.length?Math.round(Math.max(...df)):null;
+  r.bmin=betas.length?Math.round(Math.min(...betas)):null;r.bmax=betas.length?Math.round(Math.max(...betas)):null;r.a=a;
+  r.s=b64(Uint8Array.from(smp.slice(-120).map(v=>Math.round(v/360*255))));
+}
+
+/* ---------- 걸음 ---------- */
+function motionCapture(){
+  const st={n:0,g:9.81,lp:0,v:0.25,last:0,steps:0,above:false,peak:0,still:0,raw:[],acc:0,cnt:0,binT:0,lastT:0,t0:performance.now(),iv:null};
+  const h=e=>{
+    const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+    const now=performance.now(),m=Math.hypot(a.x,a.y,a.z);st.n++;if(st.iv==null)st.iv=e.interval;
+    const dt=st.lastT?Math.min(0.1,(now-st.lastT)/1000):0.016;st.lastT=now;
+    st.g+=(m-st.g)*Math.min(1,dt/1.0);
+    st.lp+=((m-st.g)-st.lp)*Math.min(1,dt/0.06);
+    st.v+=(st.lp*st.lp-st.v)*Math.min(1,dt/1.5);
+    const thr=Math.max(0.45,0.55*Math.sqrt(st.v));
+    if(!st.above){if(st.lp>thr&&now-st.last>280){st.above=true;st.peak=st.lp;}}
+    else if(st.lp>st.peak)st.peak=st.lp;
+    else if(st.lp<st.peak*0.6||st.lp<thr*0.5){st.above=false;st.steps++;st.last=now;}
+    st.still=Math.abs(st.lp)<0.35?st.still+dt:0;
+    st.acc+=m;st.cnt++;if(!st.binT)st.binT=now;
+    if(now-st.binT>=40){if(st.raw.length<1100)st.raw.push(Math.round(clamp((st.acc/st.cnt-2)/20,0,1)*255));st.acc=0;st.cnt=0;st.binT=now;}
+  };
+  window.addEventListener('devicemotion',h);
+  st.stop=()=>window.removeEventListener('devicemotion',h);
+  return st;
+}
+async function walkRun(key,title,how,lead){
+  const r=R.walk[key]={};
+  const go=await page(title,how,[['시작','go','pri'],['이 시험은 건너뛰기','skip','sub']]);
+  if(go==='skip'){r.skip=1;return;}
+  live(title,'<p class="big" id="w1">준비</p><p class="dim">신호음이 나면 걷기 시작합니다. 스무 걸음을 걷고 멈춰 서면 끝나는 신호음이 두 번 납니다.</p>');
+  const t=AC.currentTime;for(let i=0;i<lead;i++)tone(t+i,520,0.12,master,0.3);tone(t+lead,880,0.5,master,0.4);
+  await sleep(lead*1000);
+  const st=motionCapture();const w=el('w1');if(w)w.textContent='걷는 중';
+  const t0=performance.now();let end=false;
+  ask([['다 걸었다','x','sub']]).then(()=>{end=true;});
+  while(!end){
+    await sleep(200);const s=(performance.now()-t0)/1000;
+    if(s>45)break;
+    if(st.n===0&&s>4){r.nodata=1;break;}
+    if(s>6&&st.steps>=6&&st.still>2.5)break;
+  }
+  st.stop();
+  const t2=AC.currentTime+0.05;tone(t2,880,0.15,master,0.4);tone(t2+0.25,880,0.15,master,0.4);
+  try{navigator.vibrate&&navigator.vibrate(200);}catch(e){}
+  r.det=st.steps;r.n=st.n;r.hz=+(st.n/Math.max(1,(performance.now()-t0)/1000)).toFixed(1);r.iv=st.iv;r.raw=b64(Uint8Array.from(st.raw));
+  if(r.nodata)return;
+  let c=20;
+  live(title,'<p>실제로 몇 걸음을 걸었나요?</p><div class="cnt"><button type="button" id="m">−</button><span class="big" id="cv">20</span><button type="button" id="p">+</button></div><p class="dim">기기가 센 걸음은 '+st.steps+'걸음입니다.</p>');
+  el('m').onclick=()=>{c=Math.max(1,c-1);el('cv').textContent=c;};el('p').onclick=()=>{c=Math.min(99,c+1);el('cv').textContent=c;};
+  await ask([['다음','n','pri']]);r.act=c;
+}
+async function stepWalk(){
+  stepNo=6;R.walk={};
+  await walkRun('hand','걸음 세기 · 손에 들고','<p>폰을 평소처럼 손에 들고 걷습니다. 시작을 누르면 3초 뒤에 신호음이 납니다. 신호음이 나면 평소 걸음으로 스무 걸음을 걷고 멈춰 서 주세요. 방이 좁으면 왔다 갔다 해도 됩니다.</p>',3);
+  await walkRun('pocket','걸음 세기 · 주머니에 넣고','<p>이번에는 폰을 주머니에 넣고 걷습니다. 시작을 누르면 6초 뒤에 신호음이 납니다. 그 전에 폰을 바지나 외투 주머니에 넣어 주세요. 신호음이 나면 스무 걸음을 걷고 멈춰 섰다가, 끝나는 신호음이 두 번 나면 폰을 꺼내 주세요.</p>',6);
+}
+
+/* ---------- 카메라 ---------- */
+async function stepCam(){
+  stepNo=7;const r=R.cam={};
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){r.err='noapi';return;}
+  live('카메라','<p>카메라 권한을 묻는 창이 뜨면 허용해 주세요. 뒷면 카메라 화면이 잠깐 보입니다. 사진은 저장하지 않습니다.</p><video id="vid" playsinline muted autoplay></video><p class="dim" id="v1">여는 중입니다.</p>');
+  let stream=null;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    const v=el('vid');v.srcObject=stream;await v.play().catch(()=>{});
+    await sleep(1800);
+    const tr=stream.getVideoTracks()[0],s=tr.getSettings?tr.getSettings():{},cp=tr.getCapabilities?tr.getCapabilities():{};
+    r.w=s.width;r.h=s.height;r.fps=Math.round(s.frameRate||0);r.face=s.facingMode||'';r.torch=+!!cp.torch;r.zoom=cp.zoom?[cp.zoom.min,cp.zoom.max]:null;r.label=(tr.label||'').slice(0,30);
+    const cv=document.createElement('canvas');cv.width=160;cv.height=90;const cx=cv.getContext('2d',{willReadFrequently:true});
+    const t0=performance.now();let lum=0;
+    for(let i=0;i<20;i++){cx.drawImage(v,0,0,160,90);const d=cx.getImageData(0,0,160,90).data;let sum=0;for(let k=0;k<d.length;k+=16)sum+=d[k]*0.3+d[k+1]*0.59+d[k+2]*0.11;lum=sum/(d.length/16);}
+    r.ms=+((performance.now()-t0)/20).toFixed(2);r.lum=Math.round(lum);
+    if(cp.torch){
+      try{await tr.applyConstraints({advanced:[{torch:true}]});await sleep(700);await tr.applyConstraints({advanced:[{torch:false}]});
+        r.torchA=await ask([['뒷면 불빛이 잠깐 켜졌다','yes','pri'],['켜지지 않았다','no']]);}
+      catch(e){note('torch',e);r.torchA='err';}
+    }else{el('v1').textContent='화면이 보이면 정상입니다.';await ask([['카메라 화면이 보였다','yes','pri'],['검은 화면이었다','no']]).then(a=>{r.seen=a;});}
+  }catch(e){note('cam',e);r.err=String(e&&e.name||e).slice(0,30);
+    await page('카메라','<p>카메라를 열지 못했습니다. 주소창 왼쪽의 사이트 설정에서 카메라 권한을 허용하면 나중에 다시 시험할 수 있습니다.</p>',[['다음','n','pri']]);}
+  finally{if(stream)stream.getTracks().forEach(t=>t.stop());}
+}
+
+/* ---------- 화면 끄기 ---------- */
+async function stepOff(){
+  stepNo=8;const r=R.off={};
+  const go=await page('화면을 껐을 때','<p>화면이 꺼지면 소리와 위치 추적이 어떻게 되는지 확인합니다. 시작을 누르면 똑딱 소리가 1초에 한 번씩 납니다. 전원 버튼으로 화면을 끄고, 똑딱 소리가 계속 나는지 들으면서 열을 센 다음 다시 화면을 켜고 이 페이지로 돌아와 주세요.</p>',[['시작','go','pri'],['건너뛰기','skip','sub']]);
+  if(go==='skip'){r.skip=1;return;}
+  const g=AC.createGain();g.gain.value=1;g.connect(master);
+  const a0=AC.currentTime+0.3;for(let i=0;i<60;i++)tone(a0+i,1000,0.05,g,0.3);
+  const ticks=[],fx=[];const iv=setInterval(()=>ticks.push(Date.now()),500);
+  let gid=null;try{gid=navigator.geolocation.watchPosition(p=>fx.push(Date.now()),()=>{}, {enableHighAccuracy:true,maximumAge:0});}catch(e){}
+  let tHide=0,tShow=0,cHide=0,cShow=0,stHide='';
+  const onv=()=>{if(document.visibilityState==='hidden'&&!tHide){tHide=Date.now();cHide=AC.currentTime;}
+    else if(document.visibilityState==='visible'&&tHide&&!tShow){tShow=Date.now();cShow=AC.currentTime;stHide=AC.state;}};
+  document.addEventListener('visibilitychange',onv);
+  live('화면을 껐을 때','<p>지금 전원 버튼으로 화면을 끄고, 열을 센 뒤 다시 켜 주세요.</p><p class="dim">60초 안에 돌아오지 않으면 이 시험은 건너뜁니다.</p>');
+  const t0=Date.now();while(!tShow&&Date.now()-t0<60000)await sleep(300);
+  document.removeEventListener('visibilitychange',onv);clearInterval(iv);if(gid!=null)navigator.geolocation.clearWatch(gid);
+  try{g.gain.setValueAtTime(0,AC.currentTime);g.disconnect();}catch(e){}
+  try{if(AC.state!=='running')await AC.resume();}catch(e){}
+  if(!tShow){r.skip=2;return;}
+  const hid=(tShow-tHide)/1000;
+  r.hid=+hid.toFixed(1);r.ctx=+(cShow-cHide).toFixed(1);r.st=stHide;
+  r.tk=ticks.filter(t=>t>tHide&&t<tShow).length;r.fx=fx.filter(t=>t>tHide&&t<tShow).length;r.fxAll=fx.length;
+  r.a=await page('화면을 껐을 때','<p>화면이 꺼져 있는 동안 똑딱 소리가 어땠나요?</p>',[['계속 들렸다','yes','pri'],['중간에 끊겼다','cut'],['꺼지자마자 안 들렸다','none']]);
+}
+
+/* ---------- 결과 ---------- */
+function b64(u8){let s='';for(let i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function adler(u8){let a=1,b=0;for(let i=0;i<u8.length;i++){a=(a+u8[i])%65521;b=(b+a)%65521;}return (((b<<16)|a)>>>0).toString(36);}
+async function pack(obj){
+  const raw=new TextEncoder().encode(JSON.stringify(obj));
+  try{if('CompressionStream' in window){
+    const out=new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw')));
+    return 'WM1.'+b64(new Uint8Array(await out.arrayBuffer()))+'.'+adler(raw);}}
+  catch(e){}
+  return 'WM0.'+b64(raw)+'.'+adler(raw);
+}
+function summary(){
+  const L=[];const add=(c,t)=>L.push('<li><b class="'+c+'">'+(c==='ok'?'✓':c==='mid'?'△':'✗')+'</b><span>'+t+'</span></li>');
+  const lr=R.lr&&R.lr.a;add(lr==='lr'?'ok':lr==='none'?'bad':'mid','좌우 소리: '+({lr:'정상',rl:'좌우가 바뀌어 들림. 이어폰을 반대로 꼈는지 확인',c:'좌우 구분 없음. 모노 오디오 설정 확인',none:'안 들림'}[lr]||'건너뜀'));
+  const h=R.hrtf;if(h){let c=0;for(let i=0;i<(h.ans||'').length;i++)if(h.ans[i]===h.seq[i])c++;add(h.orbit==='yes'?'ok':'mid','입체 음향: '+({yes:'머리 둘레를 돎',lr:'좌우로만 느껴짐',unsure:'불확실'}[h.orbit]||'')+' · 앞뒤 구분 '+c+'/4');}
+  const v=R.vib&&R.vib.a;add(v==='yes'?'ok':v==='weak'?'mid':'bad','진동: '+({yes:'정상',weak:'약함',none:'안 느껴짐'}[v]||'건너뜀'));
+  const g=R.geo||{};add(g.n>=3&&g.amin<=30?'ok':g.n>=1?'mid':'bad','위치: '+(g.n?'신호 '+g.n+'개 · 가장 좋은 오차 '+g.amin+' m':(g.err===1?'권한 거부':'신호 없음')));
+  const c=R.cmp||{};add(c.n>0&&c.a==='yes'?'ok':c.n>0?'mid':'bad','방위: '+(c.n?'초당 '+c.hz+'회 · '+({yes:'안정',jump:'흔들림',dead:'화살표 안 움직임'}[c.a]||''):'센서 신호 없음'));
+  for(const k of ['hand','pocket']){const w=R.walk&&R.walk[k];if(!w)continue;const nm=k==='hand'?'손에 들고':'주머니';
+    if(w.skip)add('mid','걸음('+nm+'): 건너뜀');else if(w.nodata)add('bad','걸음('+nm+'): 센서 신호 없음');
+    else{const e=Math.abs(w.det-w.act)/Math.max(1,w.act);add(e<=0.15?'ok':e<=0.35?'mid':'bad','걸음('+nm+'): 실제 '+w.act+' · 기기 '+w.det);}}
+  const m=R.cam||{};add(m.w?'ok':'bad','카메라: '+(m.w?m.w+'×'+m.h+(m.torch?' · 손전등 제어 가능':''):'열지 못함'));
+  const o=R.off||{};if(o.skip)add('mid','화면 끄기: 건너뜀');else add('ok','화면 끄기: '+o.hid+'초 동안 소리 '+({yes:'유지',cut:'끊김',none:'중단'}[o.a]||'')+' · 위치 신호 '+o.fx+'개');
+  add(R.wl?'ok':'mid','화면 켜 두기: '+(R.wl?'가능':'지원하지 않음'));
+  return '<ul class="res">'+L.join('')+'</ul>';
+}
+async function finish(){
+  stepNo=0;R.t1=Date.now();
+  try{R.audio.st2=AC.state;R.audio.ol2=+(AC.outputLatency||0).toFixed(4);}catch(e){}
+  try{if(navigator.storage&&navigator.storage.persist)R.env.persist=+(await navigator.storage.persist());}catch(e){}
+  const code=await pack(R);
+  try{localStorage.setItem('wm.check',JSON.stringify(R));}catch(e){}
+  live('점검이 끝났습니다',summary()+'<p>아래 결과 코드를 복사해서 Claude 대화창에 그대로 붙여 주세요.</p><textarea id="code" readonly></textarea><p class="dim" id="cp"></p>');
+  el('code').value=code;
+  for(;;){
+    const a=await ask([['결과 코드 복사','copy','pri'],['처음부터 다시','again','sub']]);
+    if(a==='again'){location.reload();return;}
+    let ok=false;try{await navigator.clipboard.writeText(code);ok=true;}catch(e){try{el('code').focus();el('code').select();ok=document.execCommand('copy');}catch(x){}}
+    el('cp').textContent=ok?'복사했습니다.':'자동 복사가 안 됩니다. 위 칸을 길게 눌러 전체 선택한 뒤 복사해 주세요.';
+  }
+}
+async function run(name,fn){try{await fn();}catch(e){note(name,e);}}
+async function main(){
+  const inapp=/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+  const start=await page('기기 점검','<p>걷는 미궁이 이 폰에서 제대로 도는지 확인합니다. 4분쯤 걸리고 방 안에서 해도 됩니다.</p><p>이어폰을 양쪽 모두 끼고 음량을 평소 듣는 정도로 맞춰 주세요. 도중에 위치와 카메라 권한을 한 번씩 묻습니다.</p>'+(inapp?'<p class="mid">지금은 다른 앱 안의 브라우저로 열려 있습니다. 주소를 복사해서 크롬에서 열어 주세요.</p>':'<p class="dim">크롬에서 여는 것을 기준으로 합니다.</p>'),[['시작','go','pri']]);
+  await run('audio',initAudio);await wake();run('env',envInfo);
+  if(!AC){await page('소리를 켤 수 없습니다','<p>이 브라우저에서 소리 장치를 열지 못했습니다. 크롬에서 다시 열어 주세요.</p>',[['그래도 계속','n']]);}
+  if(AC){await run('lr',stepLR);await run('hrtf',stepHRTF);}
+  await run('vib',stepVib);await run('geo',stepGeo);await run('cmp',stepCompass);
+  if(AC)await run('walk',stepWalk);
+  await run('cam',stepCam);
+  if(AC)await run('off',stepOff);
+  await run('fin',finish);
+}
+main();
+</script>
+</body>
+</html>
