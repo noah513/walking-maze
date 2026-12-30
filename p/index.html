@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,interactive-widget=resizes-content">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="a-LXJ3LQIF.css">
+<title>걷는 미궁</title>
+<meta name="wm-build" content="46a1236e7848"><meta name="wm-pack" content="p0"></head>
+<body>
+<div id="app" class="wm-boot" lang="ko"><p id="boot-msg">불러오는 중입니다.</p></div>
+<noscript><div class="wm-boot"><p>이 페이지는 자바스크립트를 켜야 열립니다. 크롬의 사이트 설정에서 자바스크립트를 허용해 주세요.</p></div></noscript>
+<script>
+// Boot watchdog. If the app has not replaced the line above after a while (a script failed to
+// load, the browser is too old), say so and offer a reload instead of leaving a dead screen.
+// Runs before the engine clock exists, so it uses a plain timer.
+(function () {
+  var app = document.getElementById('app');
+  function stuck(why) {
+    if (!app || !app.classList.contains('wm-boot') || app.dataset.stuck) return;
+    app.dataset.stuck = '1';
+    app.textContent = '';
+    var p = document.createElement('p');
+    p.textContent = navigator.onLine === false
+      ? '불러오지 못했습니다. 지금은 인터넷에 연결되어 있지 않습니다. 연결된 곳에서 한 번 열어 두면 그 뒤로는 연결 없이도 열립니다.'
+      : '불러오지 못했습니다. 다시 불러와도 같으면 크롬을 최신 판으로 올린 뒤 열어 주세요.';
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = '다시 불러오기';
+    b.addEventListener('click', function () { location.reload(); });
+    app.appendChild(p); app.appendChild(b);
+    if (why && window.console) console.error('[boot]', why);
+  }
+  window.addEventListener('error', function (e) {
+    var el = e && e.target;
+    if (el && el.tagName === 'SCRIPT') stuck('script failed: ' + (el.src || 'inline'));
+  }, true);
+  setTimeout(function () { stuck('timeout'); }, 12000);
+  window.__wmBootStuck = stuck;
+})();
+</script>
+<script type="module" src="a-U36VPC5T.js"></script>
+<script defer src="r-2aa5441269.js"></script></body>
+</html>
